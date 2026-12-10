@@ -1,0 +1,18 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "mgo-api",
+  "main": "worker.js",
+  "compatibility_date": "2026-11-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "assets": { "directory": "./public" },
+  "triggers": { "crons": ["30 0 * * 1"] },
+  "workers_dev": true,
+  "observability": { "enabled": true },
+  "vars": {
+    "WALLET_ADDRESS": "0x665bab4c46a6ae3f755e71793e5685bc6c47dd7a",
+    "SELF_PAY_WALLETS": "0xec3caf9281a1b5371f76ee3a3eab895fdecce31e"
+  }
+  // Secrets (wrangler secret put): CDP_API_KEY_ID, CDP_API_KEY_SECRET,
+  // UPSTASH_REDIS_REST_URL, UPSTASH_REDIS_REST_TOKEN, STATS_KEY, LOG_SALT,
+  // TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID
+}
