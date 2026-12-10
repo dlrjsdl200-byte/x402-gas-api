@@ -16,20 +16,25 @@ const UPGRADE = {
 };
 
 function getClientIp(req) {
-  return req.headers["x-real-ip"] || req.headers["x-vercel-forwarded-for"]?.split(",")[0]?.trim()
+  return req.headers["cf-connecting-ip"] || req.headers["x-real-ip"] || req.headers["x-vercel-forwarded-for"]?.split(",")[0]?.trim()
     || req.headers["x-forwarded-for"]?.split(",")[0]?.trim() || req.socket?.remoteAddress || "unknown";
 }
 
 // ── memory fallback ──
 const mem = new Map(); // key -> { count, resetAt }
+// Expired entries are swept lazily (Cloudflare Workers forbid timers in global scope).
+let lastSweep = 0;
 function memIncr(key, windowSec) {
   const now = Date.now();
+  if (now - lastSweep > 10 * 60 * 1000) {
+    lastSweep = now;
+    for (const [k, e] of mem) if (now >= e.resetAt) mem.delete(k);
+  }
   let e = mem.get(key);
   if (!e || now >= e.resetAt) { e = { count: 0, resetAt: now + windowSec * 1000 }; mem.set(key, e); }
   e.count++;
   return { count: e.count, resetAt: e.resetAt };
 }
-setInterval(() => { const now = Date.now(); for (const [k, e] of mem) if (now >= e.resetAt) mem.delete(k); }, 10 * 60 * 1000).unref?.();
 
 // Increment three counters atomically-ish; returns counts after increment.
 async function incrAll(ipHash) {

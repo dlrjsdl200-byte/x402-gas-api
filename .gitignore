@@ -13,3 +13,9 @@ cdp.js
 cdp참고.js
 
 mcp-publisher.exe
+
+# Cloudflare Workers
+.dev.vars*
+.wrangler/
+public/
+

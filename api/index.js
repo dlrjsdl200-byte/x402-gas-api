@@ -298,7 +298,11 @@ function formatGasData(data) {
 // Self-calls go over HTTP so the paid path stays identical to what agents hit.
 // They carry a fixed User-Agent so /stats can separate them from real traffic.
 const SELF_UA = "mgo-mcp-internal/" + VERSION;
-const selfFetch = (p) => fetch(`${API_BASE}${p}`, { headers: { "user-agent": SELF_UA }, signal: AbortSignal.timeout(25_000) });
+// On Cloudflare Workers a Worker cannot reliably fetch its own hostname, so
+// worker.js installs __selfFetch to hand the request straight to this app.
+const selfFetch = (p) => (typeof globalThis.__selfFetch === "function"
+  ? globalThis.__selfFetch(p, { headers: { "user-agent": SELF_UA } })
+  : fetch(`${API_BASE}${p}`, { headers: { "user-agent": SELF_UA }, signal: AbortSignal.timeout(25_000) }));
 
 // Decode the x402 v2 PAYMENT-REQUIRED header (base64 JSON) if present.
 function decodePaymentRequired(res) {
@@ -360,7 +364,30 @@ app.use((req, res, next) => {
   next();
 });
 
-app.use(express.json());
+// Small JSON body reader instead of express.json(): body-parser pulls in
+// iconv-lite, which does not load on Cloudflare Workers. Same behaviour for
+// our only POST route (/mcp): JSON up to 100 KB, req.body = {} otherwise.
+app.use((req, res, next) => {
+  req.body = req.body || {};
+  const type = String(req.headers["content-type"] || "");
+  if (req.method !== "POST" || !type.includes("json")) return next();
+  const chunks = [];
+  let size = 0, done = false;
+  const finish = (err) => { if (done) return; done = true; err ? next(err) : next(); };
+  req.on("data", (c) => {
+    size += c.length;
+    if (size > 100 * 1024) { done = true; res.status(413).json({ error: "Payload too large" }); req.destroy(); return; }
+    chunks.push(c);
+  });
+  req.on("end", () => {
+    if (done) return;
+    const raw = Buffer.concat(chunks).toString("utf8");
+    if (!raw) return finish();
+    try { req.body = JSON.parse(raw); finish(); }
+    catch { done = true; res.status(400).json({ jsonrpc: "2.0", id: null, error: { code: -32700, message: "Parse error" } }); }
+  });
+  req.on("error", finish);
+});
 
 // ─── Smithery MCP Streamable HTTP endpoint ──────────────────────────────────
 // Spec: https://spec.modelcontextprotocol.io/specification/2025-03-26/basic/transports/
@@ -626,7 +653,14 @@ if (process.env.CDP_API_KEY_ID && process.env.CDP_API_KEY_SECRET) {
     },
   };
 
-  app.use(withV1Body(paymentMiddleware(paidRoutes, server)));
+  // Built on the first request, not at module load: Cloudflare Workers forbid
+  // network I/O and random numbers in global scope, and the middleware syncs
+  // with the facilitator (signed JWT + fetch) as soon as it is created.
+  let paidMiddleware = null;
+  app.use((req, res, next) => {
+    if (!paidMiddleware) paidMiddleware = withV1Body(paymentMiddleware(paidRoutes, server));
+    return paidMiddleware(req, res, next);
+  });
   app.use("/gas/basic", paidSessionMiddleware("basic"), gasRouter);
   app.use("/gas/premium", paidSessionMiddleware("premium"), gasRouter);
 } else {
