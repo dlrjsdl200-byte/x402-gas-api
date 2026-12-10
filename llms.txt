@@ -206,5 +206,8 @@ Optimism chains include an additional `l1DataFee` object showing the L1 data pos
 - Multi-chain portfolio managers minimizing rebalancing costs
 - Arbitrage agents comparing execution costs across chains
 
+## Related
+- Need a different paid API (search, scraping, LLM, prices, email...)? x402 Guide recommends working x402 APIs for a task and checks an endpoint before you pay: https://guide.chain-ops.xyz/llms.txt (also https://x402-guide.chain-ops.workers.dev/llms.txt)
+
 ## Tags
 x402, gas, multi-chain, ethereum, base, arbitrum, optimism, bnb, polygon, avalanche, zksync, hyperliquid, defi, trading, agent, gas-optimization
