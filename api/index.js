@@ -128,7 +128,8 @@ const WELL_KNOWN_X402_DISCOVERY = {
     "https://api.mgo.chain-ops.xyz/gas/basic",
     "https://api.mgo.chain-ops.xyz/gas/premium"
   ],
-  ownershipProofs: ["0x665bab4c46a6ae3f755e71793e5685bc6c47dd7a"]
+  // x402scan ownership proof: the origin "https://api.mgo.chain-ops.xyz" signed by the payTo wallet (EIP-191).
+  ownershipProofs: ["0x941a75132aa2b5ba13d20c65ef9a27836adddde8117a9568bc982c58be6fcd127b904573f150fe3bd162075b2f9431212613fc18c5ed64c85a0d0877710d784f1b"]
 };
 
 const WELL_KNOWN_X402_LEGACY = {
@@ -152,7 +153,7 @@ const OPENAPI_SPEC = {
     version: VERSION,
     description:
       "Compare real-time gas prices across up to 9 EVM chains and get a cheapest-chain recommendation. Pay-per-call via x402 (USDC on Base). No API key.",
-    contact: { name: "chain-ops", url: "https://chain-ops.xyz", email: "dlrjsdl200@naver.com" },
+    contact: { name: "chain-ops", url: "https://chain-ops.xyz", email: "hello@chain-ops.xyz" },
     license: { name: "Proprietary" }
   },
   servers: [{ url: "https://api.mgo.chain-ops.xyz" }],
