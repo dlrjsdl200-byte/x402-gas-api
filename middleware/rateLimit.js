@@ -36,12 +36,22 @@ function memIncr(key, windowSec) {
   return { count: e.count, resetAt: e.resetAt };
 }
 
+function memPeek(key, windowSec) {
+  const e = mem.get(key), now = Date.now();
+  return e && now < e.resetAt ? { count: e.count, resetAt: e.resetAt } : { count: 0, resetAt: now + windowSec * 1000 };
+}
+
+// Counters stay in this isolate's memory by default. The Redis path cost six commands per demo
+// call and helped use up the free monthly quota (2026-11, 2026-12); the edge cache in worker.js
+// already caps how often the demo reaches RPCs. Set RATE_LIMIT_REDIS=1 to share counters again.
+const SHARED_COUNTERS = process.env.RATE_LIMIT_REDIS === "1";
+
 // Increment three counters atomically-ish; returns counts after increment.
 async function incrAll(ipHash) {
   const hour = Math.floor(Date.now() / 3600_000);
   const day = Math.floor(Date.now() / 86400_000);
   const kIpH = `mgo:rl:iph:${ipHash}:${hour}`, kIpD = `mgo:rl:ipd:${ipHash}:${day}`, kSrv = `mgo:rl:srv:${hour}`;
-  if (redis.enabled()) {
+  if (SHARED_COUNTERS && redis.enabled()) {
     const out = await redis.pipeline([
       ["INCR", kIpH], ["EXPIRE", kIpH, 3600],
       ["INCR", kIpD], ["EXPIRE", kIpD, 86400],
@@ -56,7 +66,11 @@ async function incrAll(ipHash) {
       };
     }
   }
-  return { ipHour: memIncr(kIpH, 3600), ipDay: memIncr(kIpD, 86400), server: memIncr(kSrv, 3600), backend: "memory" };
+  // Per-IP counters first: a client already over its own limit must not use up the shared
+  // hourly budget for everyone else.
+  const ipHour = memIncr(kIpH, 3600), ipDay = memIncr(kIpD, 86400);
+  const over = ipHour.count > LIMITS.ipPerHour || ipDay.count > LIMITS.ipPerDay;
+  return { ipHour, ipDay, server: over ? memPeek(kSrv, 3600) : memIncr(kSrv, 3600), backend: "memory" };
 }
 
 function reject(res, limit, resetAt, msg) {
