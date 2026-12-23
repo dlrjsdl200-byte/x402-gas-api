@@ -209,14 +209,15 @@ const OPENAPI_SPEC = {
     schemas: {
       GasResponse: {
         type: "object",
-        required: ["success", "chains", "recommendation"],
+        required: ["success", "chains"],
         properties: {
           success: { type: "boolean" },
           timestamp: { type: "string", format: "date-time" },
           tier: { type: "string", enum: ["demo", "basic", "premium"] },
           totalLatencyMs: { type: "number" },
           recommendation: {
-            type: "object",
+            type: ["object", "null"],
+            description: "Cheapest-chain recommendation. Present on /gas/basic and /gas/premium; null on /gas/demo.",
             properties: {
               cheapestChain: { type: "string", example: "Base" },
               cheapestChainId: { type: "number", example: 8453 },
@@ -300,9 +301,11 @@ function formatGasData(data) {
 const SELF_UA = "mgo-mcp-internal/" + VERSION;
 // On Cloudflare Workers a Worker cannot reliably fetch its own hostname, so
 // worker.js installs __selfFetch to hand the request straight to this app.
-const selfFetch = (p) => (typeof globalThis.__selfFetch === "function"
-  ? globalThis.__selfFetch(p, { headers: { "user-agent": SELF_UA } })
-  : fetch(`${API_BASE}${p}`, { headers: { "user-agent": SELF_UA }, signal: AbortSignal.timeout(25_000) }));
+// `clientIp` is the MCP caller's address. It travels in x-mgo-client so the demo limit counts each MCP caller separately (they all shared one identity, ten calls an hour, before). worker.js removes this header from outside requests, so only this code can set it.
+const selfHeaders = (clientIp) => (clientIp ? { "user-agent": SELF_UA, "x-mgo-client": String(clientIp).slice(0, 64) } : { "user-agent": SELF_UA });
+const selfFetch = (p, clientIp) => (typeof globalThis.__selfFetch === "function"
+  ? globalThis.__selfFetch(p, { headers: selfHeaders(clientIp) })
+  : fetch(`${API_BASE}${p}`, { headers: selfHeaders(clientIp), signal: AbortSignal.timeout(25_000) }));
 
 // Decode the x402 v2 PAYMENT-REQUIRED header (base64 JSON) if present.
 function decodePaymentRequired(res) {
@@ -311,9 +314,10 @@ function decodePaymentRequired(res) {
   try { return JSON.parse(Buffer.from(h, "base64").toString("utf8")); } catch { return null; }
 }
 
-async function callMcpTool(toolName) {
+async function callMcpTool(toolName, clientIp) {
   if (toolName === "get_gas_demo" || toolName === "get_cheapest_chain") {
-    const res = await selfFetch("/gas/demo");
+    const res = await selfFetch("/gas/demo", clientIp);
+    if (res.status === 429) throw new Error("free demo limit reached (10 calls per hour per client). Try again later, or use get_gas_basic ($0.001 USDC via x402) for unlimited calls.");
     if (!res.ok) throw new Error(`Gas demo API error: ${res.status}`);
     const data = await res.json();
     if (toolName === "get_cheapest_chain" && data.chains?.length) {
@@ -396,7 +400,7 @@ app.use((req, res, next) => {
   req.on("error", finish);
 });
 
-// ─── Smithery MCP Streamable HTTP endpoint ──────────────────────────────────
+// ─── MCP Streamable HTTP endpoint ───────────────────────────────────────────
 // Spec: https://spec.modelcontextprotocol.io/specification/2025-03-26/basic/transports/
 const MCP_PROTOCOL_VERSIONS = ["2025-06-18", "2025-03-26", "2024-11-05"];
 app.post("/mcp", async (req, res) => {
@@ -445,7 +449,7 @@ app.post("/mcp", async (req, res) => {
         });
       }
       try {
-        const out = await callMcpTool(toolName);
+        const out = await callMcpTool(toolName, req.headers["cf-connecting-ip"]);
         if (out && out.paymentRequired) return res.json({ jsonrpc: "2.0", id, result: { isError: true, content: [{ type: "text", text: out.text }] } });
         return res.json({ jsonrpc: "2.0", id, result: { content: [{ type: "text", text: out }] } });
       } catch (err) {
@@ -499,7 +503,7 @@ app.get("/", (req, res) => {
       "/gas/premium": "Paid gas comparison (9 chains, $0.002 USDC via x402)",
       "/gas/demo": "Free demo (raw gas prices, 10/hr limit)",
       "/prices": "Free native token USD prices (60s cache)",
-      "/mcp": "Smithery MCP Streamable HTTP endpoint",
+      "/mcp": "MCP server (Streamable HTTP, POST JSON-RPC)",
       "/llms.txt": "AI discovery file",
       "/skill.md": "OpenClaw skill file",
       "/.well-known/x402": "x402scan discovery",

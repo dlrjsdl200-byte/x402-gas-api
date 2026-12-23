@@ -16,7 +16,8 @@ const UPGRADE = {
 };
 
 function getClientIp(req) {
-  return req.headers["cf-connecting-ip"] || req.headers["x-real-ip"] || req.headers["x-vercel-forwarded-for"]?.split(",")[0]?.trim()
+  // x-mgo-client: the MCP caller's address on in-process calls from the MCP tools (worker.js strips it from outside requests).
+  return req.headers["cf-connecting-ip"] || req.headers["x-mgo-client"] || req.headers["x-real-ip"] || req.headers["x-vercel-forwarded-for"]?.split(",")[0]?.trim()
     || req.headers["x-forwarded-for"]?.split(",")[0]?.trim() || req.socket?.remoteAddress || "unknown";
 }
 

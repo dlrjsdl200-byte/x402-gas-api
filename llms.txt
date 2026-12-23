@@ -37,6 +37,18 @@ Paid ($0.001 USDC via x402). Returns 4-chain gas comparison with USDC cost estim
 ### GET /gas/premium
 Paid ($0.002 USDC via x402). Returns 9-chain gas comparison with full features.
 
+### GET /prices
+Free. Native token USD prices (ETH, BNB, POL, AVAX, HYPE), cached about 60 seconds.
+
+### POST /mcp
+MCP server (Streamable HTTP, JSON-RPC 2.0). Tools: get_gas_demo and get_cheapest_chain (free, share the demo limit), get_gas_basic and get_gas_premium (paid; they return the x402 payment terms, and the data comes from the paid HTTP endpoints above).
+
+### GET /openapi.json
+OpenAPI 3.1 description of the endpoints, with prices in the `x-x402` extension.
+
+### GET /.well-known/x402
+x402 discovery document listing the paid resources.
+
 ### GET /llms.txt
 This file.
 

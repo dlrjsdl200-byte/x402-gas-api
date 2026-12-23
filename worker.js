@@ -52,6 +52,13 @@ globalThis.__selfFetch = (path, init = {}) => route(new Request(SELF_ORIGIN + pa
 
 export default {
   fetch(request) {
+    // x-mgo-client names the caller for the demo limit and is set only by the MCP tools
+    // (through __selfFetch above). A copy sent from outside is dropped here.
+    if (request.headers.has("x-mgo-client")) {
+      const headers = new Headers(request.headers);
+      headers.delete("x-mgo-client");
+      request = new Request(request, { headers });
+    }
     return route(request);
   },
   async scheduled(controller, env, ctx) {

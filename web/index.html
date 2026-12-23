@@ -20,7 +20,21 @@
     <title>MGO — Multi-chain Gas Optimizer | live gas across 9 EVM chains</title>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <!-- Shown until the app loads, and to crawlers and agents that do not run JavaScript. React replaces it. -->
+      <main style="max-width:720px;margin:0 auto;padding:48px 20px;font-family:system-ui,sans-serif;color:#e6e6e6;line-height:1.6">
+        <h1>MGO — Multi-chain Gas Optimizer</h1>
+        <p>Live gas price comparison across 9 EVM chains: Ethereum, Base, Arbitrum, Optimism, BNB Chain, Polygon, Avalanche, zkSync Era and Hyperliquid. Costs are shown in USDC for a native transfer, an ERC-20 transfer and a DEX swap.</p>
+        <p>This dashboard needs JavaScript. The same data is an API for AI agents and bots, paid per call over x402 (USDC on Base), with no API key:</p>
+        <ul>
+          <li><a href="https://api.mgo.chain-ops.xyz/gas/demo" style="color:#7dd3fc">GET /gas/demo</a>: free, 4 chains, 10 calls per hour</li>
+          <li>GET /gas/basic: $0.001 per call, 4 chains with a cheapest-chain recommendation</li>
+          <li>GET /gas/premium: $0.002 per call, 9 chains</li>
+          <li>MCP server: https://api.mgo.chain-ops.xyz/mcp</li>
+        </ul>
+        <p><a href="https://api.mgo.chain-ops.xyz/llms.txt" style="color:#7dd3fc">llms.txt</a> · <a href="https://api.mgo.chain-ops.xyz/openapi.json" style="color:#7dd3fc">OpenAPI</a> · <a href="https://github.com/dlrjsdl200-byte/x402-gas-api" style="color:#7dd3fc">GitHub</a> · <a href="https://chain-ops.xyz/" style="color:#7dd3fc">chain-ops.xyz</a></p>
+      </main>
+    </div>
     <script type="module" src="/src/main.jsx"></script>
   </body>
 </html>

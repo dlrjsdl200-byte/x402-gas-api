@@ -1,9 +1,6 @@
 {
-  "version": 2,
-  "builds": [
-    { "src": "api/index.js", "use": "@vercel/node", "config": { "maxDuration": 30 } }
-  ],
-  "routes": [
-    { "src": "/(.*)", "dest": "api/index.js" }
+  "git": { "deploymentEnabled": { "cf-workers": false } },
+  "redirects": [
+    { "source": "/(.*)", "destination": "https://api.mgo.chain-ops.xyz/$1", "permanent": true }
   ]
 }
