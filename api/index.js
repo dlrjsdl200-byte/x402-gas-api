@@ -334,17 +334,21 @@ async function callMcpTool(toolName) {
   const res = await selfFetch(endpoint);
   if (res.status === 402) {
     const pr = decodePaymentRequired(res);
-    return JSON.stringify({
-      _requires_payment: true,
+    // Reported as a tool error with the payment terms only. The full PAYMENT-REQUIRED payload
+    // carries discovery examples (sample prices, "saves 99.8%") that a model could repeat as live data.
+    const a = pr?.accepts?.[0];
+    return { paymentRequired: true, text: JSON.stringify({
+      error: "payment_required",
+      message: `No gas data was returned. ${toolName} is a paid tool: ${price} USDC per call on Base, paid over x402. For free data call get_gas_demo or get_cheapest_chain.`,
       price: `${price} USDC`,
       network: "Base (eip155:8453)",
       token: "USDC",
+      asset: a?.asset,
+      amount_atomic: a?.amount,
       payTo: PAY_TO,
       resource: `${API_BASE}${endpoint}`,
-      how: "Fetch the resource URL with an x402 client (e.g. @x402/fetch). It reads the PAYMENT-REQUIRED header, signs a USDC authorization and retries with PAYMENT-SIGNATURE.",
-      payment_required: pr || undefined,
-      message: `Payment required: ${price} USDC on Base. This is an x402 pay-per-call endpoint.`
-    }, null, 2);
+      how: "Fetch the resource URL with an x402 v2 client (e.g. @x402/fetch). It reads the PAYMENT-REQUIRED header, signs a USDC authorization and retries with PAYMENT-SIGNATURE.",
+    }, null, 2) };
   }
   if (!res.ok) throw new Error(`MGO API error: ${res.status}`);
   return formatGasData(await res.json());
@@ -355,6 +359,9 @@ app.use(accessLog);
 
 // ─── CORS & body parsing ────────────────────────────────────────────────────
 app.use((req, res, next) => {
+  res.setHeader("X-Content-Type-Options", "nosniff");
+  res.setHeader("Referrer-Policy", "no-referrer");
+  res.setHeader("Strict-Transport-Security", "max-age=15552000");
   res.setHeader("Access-Control-Allow-Origin", "*");
   res.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
   res.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization, X-PAYMENT, PAYMENT-SIGNATURE, Mcp-Session-Id, MCP-Protocol-Version");
@@ -438,8 +445,9 @@ app.post("/mcp", async (req, res) => {
         });
       }
       try {
-        const text = await callMcpTool(toolName);
-        return res.json({ jsonrpc: "2.0", id, result: { content: [{ type: "text", text }] } });
+        const out = await callMcpTool(toolName);
+        if (out && out.paymentRequired) return res.json({ jsonrpc: "2.0", id, result: { isError: true, content: [{ type: "text", text: out.text }] } });
+        return res.json({ jsonrpc: "2.0", id, result: { content: [{ type: "text", text: out }] } });
       } catch (err) {
         // Tool execution errors are reported inside the result per MCP spec.
         console.error("[mcp tool]", toolName, err.message);
@@ -570,7 +578,9 @@ function withV1Body(pay) {
     const origJson = res.json.bind(res);
     res.json = (body) => {
       const pr = res.getHeader("PAYMENT-REQUIRED");
-      if (res.statusCode === 402 && pr && body && typeof body === "object" && Object.keys(body).length === 0) {
+      // The middleware's 402 body was `{}` and is `{ error: "Payment required" }` since @x402/express 2.3x;
+      // both are replaced, anything that already carries `accepts` is left alone.
+      if (res.statusCode === 402 && pr && body && typeof body === "object" && !body.accepts && Object.keys(body).every((k) => k === "error")) {
         try { body = toV1Body(pr); } catch (e) { console.error("[x402] v1 body", e.message); }
       }
       return origJson(body);
