@@ -6,7 +6,8 @@
   "compatibility_flags": ["nodejs_compat"],
   "build": { "command": "node scripts/build-static.js" },
   "assets": { "directory": "./public" },
-  "triggers": { "crons": ["30 0 * * 1"] },
+  "triggers": { "crons": ["0 12 * * *", "30 12 * * 1"] },
+  "kv_namespaces": [{ "binding": "ALERTS", "id": "05a7c97594b3423ca0408463eb4b0132" }],
   "workers_dev": true,
   "observability": { "enabled": true },
   "vars": {

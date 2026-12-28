@@ -10,13 +10,15 @@
 //      bots polling them do not trigger RPC / CoinGecko calls or Redis writes.
 import http from "node:http";
 import { handleAsNodeRequest } from "cloudflare:node";
-import { waitUntil } from "cloudflare:workers";
+import { env, waitUntil } from "cloudflare:workers";
 import app from "./api/index.js";
 import { weeklySummary } from "./lib/weekly.js";
+import { sendQueued } from "./lib/notify.js";
 
 const PORT = 8080; // routing key inside the isolate, not a real network port
 http.createServer(app).listen(PORT);
 globalThis.__cfWaitUntil = waitUntil;
+globalThis.__ALERTS_KV = env.ALERTS; // payment alerts held outside Telegram hours (lib/notify.js)
 
 const SELF_ORIGIN = "https://api.mgo.chain-ops.xyz";
 const EDGE_CACHE_SEC = { "/gas/demo": 15, "/prices": 30 };
@@ -61,7 +63,9 @@ export default {
     }
     return route(request);
   },
+  // Crons (KST): "0 12 * * *" = daily 21:00, held payment alerts; "30 12 * * 1" = Monday 21:30, weekly summary.
   async scheduled(controller, env, ctx) {
-    ctx.waitUntil(weeklySummary().catch((e) => console.error("[weekly]", e.message)));
+    const job = controller.cron === "30 12 * * 1" ? weeklySummary() : sendQueued();
+    ctx.waitUntil(job.catch((e) => console.error("[cron]", controller.cron, e.message)));
   },
 };
